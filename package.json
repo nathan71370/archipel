@@ -11,8 +11,8 @@
   },
   "dependencies": {
     "oidc-app-auth": "https://github.com/nathan71370/oidc-app-auth/archive/refs/tags/v0.2.0.tar.gz",
-    "three": "^0.170.0",
-    "ws": "^8.18.0"
+    "three": "^0.187.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "vite": "^6.0.0"
