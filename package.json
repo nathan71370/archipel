@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "node server/index.js --dev",
     "build": "vite build",
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "test": "node --test \"server/*.test.js\""
   },
   "dependencies": {
-    "limperiam-auth-client": "github:nathan71370/limperiam-auth-client",
+    "oidc-app-auth": "https://github.com/nathan71370/oidc-app-auth/archive/refs/tags/v0.2.0.tar.gz",
     "three": "^0.170.0",
     "ws": "^8.18.0"
   },

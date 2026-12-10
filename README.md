@@ -51,18 +51,21 @@ Le dépôt fournit un `Dockerfile` (un seul conteneur, port 3000) et un `compose
 | `PORT` | Port d'écoute |
 | `DATA_DIR` | Dossier de `world.json` |
 | `ARCHIPEL_NAME` | Nom du serveur affiché aux joueurs |
-| `AUTH_INTERNAL_URL` | Adresse du service de connexion ; sans elle, le serveur est ouvert à tous |
-| `AUTH_PUBLIC_URL` | Adresse publique de la page de connexion |
-| `AUTH_APP_SLUG` | Nom de l'application côté service de connexion |
-| `PUBLIC_ORIGIN` | Adresse publique du jeu |
+| `OIDC_ISSUER` | Adresse du fournisseur OpenID Connect ; sans elle, le serveur est ouvert à tous |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Client déclaré chez le fournisseur |
+| `APP_URL` | Adresse publique du jeu, par exemple `https://archipel.example.com` |
+| `OIDC_SCOPES` | Portées demandées (`openid profile email groups` dans `compose.yaml` ; `groups` porte le groupe `admin`) |
 
-La connexion s'appuie sur [limperiam-auth-client](https://github.com/nathan71370/limperiam-auth-client). Elle est facultative : sans `AUTH_INTERNAL_URL`, chacun choisit son pseudo et tout le monde est administrateur, ce qui convient à une partie entre amis sur un réseau local.
+La connexion passe par OpenID Connect avec [oidc-app-auth](https://github.com/nathan71370/oidc-app-auth) ; l'adresse de retour à déclarer chez le fournisseur est `<APP_URL>/auth/callback`. Le compte du fournisseur est le compte du jeu : le personnage est rangé sous l'identifiant numérique du compte (`sub`), le pseudo est son nom, et les membres du groupe `admin` sont administrateurs. Un compte dont le `sub` n'est pas un entier positif est refusé.
+
+Elle est facultative : sans `OIDC_ISSUER`, chacun choisit son pseudo et tout le monde est administrateur, ce qui convient à une partie entre amis sur un réseau local.
 
 ## Organisation du code
 
 - `src/` : le jeu côté navigateur (rendu Three.js, interface, sons).
 - `src/sim.js`, `src/mobsim.js`, `src/fluids.js`, `src/world.js` : la simulation, partagée entre le navigateur en solo et le serveur en ligne.
 - `server/index.js` : serveur HTTP et WebSocket.
+- `server/identity.js` : lien entre un compte et son personnage (tests : `npm test`).
 
 ## Licence
 

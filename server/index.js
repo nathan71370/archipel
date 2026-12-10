@@ -14,6 +14,7 @@ import { B, ITEMS } from '../src/items.js';
 import { World, recordEdit } from '../src/world.js';
 import { MobSim } from '../src/mobsim.js';
 import { Fluids } from '../src/fluids.js';
+import { userIdOf, accountKey } from './identity.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEV = process.argv.includes('--dev');
@@ -23,31 +24,24 @@ const DAY_LENGTH = 720;
 const WORLD_FILE = path.join(process.env.DATA_DIR || path.join(ROOT, 'server'), 'world.json');
 
 // ---------- Identité ----------
-// Hébergé derrière limperiam-auth (AUTH_INTERNAL_URL définie) : le compte du jeu est le compte SSO.
+// Hosted with OIDC_ISSUER set: the game account is the OpenID Connect account (`oidc-app-auth` serves /auth/*).
 // Sans elle (partie entre amis sur le réseau local), chacun choisit son pseudo et tout le monde peut tout.
-const AUTH = !!process.env.AUTH_INTERNAL_URL;
-const APP_SLUG = process.env.AUTH_APP_SLUG?.trim() || 'archipel';
-const PUBLIC_ORIGIN = process.env.PUBLIC_ORIGIN || null;
-const sso = AUTH ? await import('limperiam-auth-client') : null;
-function cookieOf(req, name) {
-  for (const part of (req.headers.cookie ?? '').split(';')) {
-    const s = part.trim();
-    if (s.startsWith(name + '=')) { try { return decodeURIComponent(s.slice(name.length + 1)); } catch { return null; } }
+const AUTH = !!process.env.OIDC_ISSUER;
+// Throws at startup, naming what is missing, when the OIDC settings are incomplete.
+const oidc = AUTH ? await (async () => {
+  const { createOidcAuth, readConfig } = await import('oidc-app-auth');
+  const { nodeAuth, checkNode } = await import('oidc-app-auth/node');
+  const auth = createOidcAuth({ config: readConfig(), appName: 'Archipel' });
+  return { guard: nodeAuth(auth), check: (req) => checkNode(auth, req) };
+})() : null;
+// The player behind a provider account, or null when its `sub` is not the numeric user id the saves are keyed by.
+function viewerOf(user) {
+  const userId = userIdOf(user.sub);
+  if (userId === null) {
+    console.error('[archipel] refused an account whose sub is not a numeric user id');
+    return null;
   }
-  return null;
-}
-// { status: 'ok', viewer } | { status: 'signedOut' } | { status: 'noAccess', pseudo } | { status: 'unavailable' }
-async function whoIs(req) {
-  if (!AUTH) return { status: 'ok', viewer: null };
-  try {
-    const p = await sso.fetchSession(cookieOf(req, sso.SESSION_COOKIE));
-    if (!p) return { status: 'signedOut' };
-    if (!p.isAdmin && !p.apps.includes(APP_SLUG)) return { status: 'noAccess', pseudo: p.pseudo };
-    return { status: 'ok', viewer: { userId: p.userId, pseudo: p.pseudo, isAdmin: p.isAdmin } };
-  } catch (e) {
-    console.error('[archipel] limperiam-auth injoignable :', e.message);
-    return { status: 'unavailable' }; // on échoue fermé
-  }
+  return { userId, pseudo: user.name, isAdmin: user.isAdmin };
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const notice = (title, body) => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} — Archipel</title>
@@ -218,10 +212,10 @@ function onMessage(ws, raw) {
   try { m = JSON.parse(raw); } catch { return; }
   const me = players.get(ws);
   if (m.t === 'hello' && !me) {
-    // Avec le SSO, le pseudo et l'identité viennent du compte ; sinon du joueur lui-même.
+    // Avec la connexion, le pseudo et l'identité viennent du compte ; sinon du joueur lui-même.
     const v = ws.viewer;
     const name = String(v?.pseudo || m.name || 'Voyageur').slice(0, 16);
-    const p = { id: nextId++, name, s: null, key: v ? 'u:' + v.userId : charKey(name), admin: v ? v.isAdmin : true };
+    const p = { id: nextId++, name, s: null, key: v ? accountKey(v.userId) : charKey(name), admin: v ? v.isAdmin : true };
     players.set(ws, p);
     ws.send(JSON.stringify({
       t: 'welcome', id: p.id, worldId: meta.id, seed: meta.seed, gen: meta.gen, time: meta.time, edits: editsOut(),
@@ -375,30 +369,33 @@ if (DEV) {
 server.on('request', async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/api/health') { res.setHeader('Content-Type', 'application/json'); res.end('{"ok":true}'); return; }
-  // Tout le reste demande une session quand le SSO est branché.
-  const who = await whoIs(req).catch(() => ({ status: 'unavailable' }));
-  if (who.status !== 'ok') {
-    const api = url.pathname.startsWith('/api/');
-    const origin = PUBLIC_ORIGIN ?? `https://${req.headers.host ?? 'localhost'}`;
-    let login = null;
-    try { login = sso.loginUrl(origin + (api ? '/' : url.pathname)); } catch { /* AUTH_PUBLIC_URL manquante */ }
-    if (who.status === 'signedOut') {
-      if (api || !login) { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'non connecté', loginUrl: login })); }
-      else { res.writeHead(302, { Location: login }); res.end(); }
-    } else if (who.status === 'noAccess') {
-      let logout = '';
-      try { logout = `<form method="post" action="${esc(sso.logoutUrl())}"><button>Changer de compte</button></form>`; } catch { /* pas d'URL publique */ }
-      res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(notice('Accès refusé', `<h1>Pas d'accès, ${esc(who.pseudo)}</h1><p>Ton compte n'a pas accès à Archipel. Demande à Nathan d'ouvrir le jeu à ton groupe.</p>${logout}`));
-    } else {
-      res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(notice('Indisponible', '<h1>Connexion indisponible</h1><p>Le service d\'identité ne répond pas. Réessaie dans un instant.</p><a href="">Réessayer</a>'));
+  // Everything else needs a session when sign-in is on. The guard answers by itself: the /auth/* routes,
+  // a redirect to /auth/login for a page, 401 JSON ({ loginUrl: '/auth/login' }) under /api/, 503 when the provider is down.
+  let viewer = null;
+  if (oidc) {
+    let visitor;
+    try { visitor = await oidc.guard(req, res); } catch (e) {
+      console.error('[archipel] sign-in check failed:', e);
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+      return;
     }
-    return;
+    if (!visitor) return;
+    viewer = viewerOf(visitor.user);
+    if (!viewer) { // never fall back to another identity: no numeric id, no game
+      if (url.pathname.startsWith('/api/')) {
+        res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ error: 'forbidden' }));
+      } else {
+        res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(notice('Accès refusé', '<h1>Compte non reconnu</h1><p>Ce compte ne peut pas être relié à un personnage d\'Archipel.</p><form method="post" action="/auth/logout"><button>Changer de compte</button></form>'));
+      }
+      return;
+    }
   }
   if (url.pathname === '/api/me') {
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify(who.viewer ? { auth: true, pseudo: who.viewer.pseudo, admin: who.viewer.isAdmin } : { auth: false }));
+    res.end(JSON.stringify(viewer ? { auth: true, pseudo: viewer.pseudo, admin: viewer.isAdmin } : { auth: false }));
     return;
   }
   if (url.pathname.startsWith('/api/')) {
@@ -420,10 +417,18 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on('upgrade', async (req, socket, head) => {
   if (new URL(req.url, 'http://x').pathname !== '/ws') { socket.destroy(); return; }
   // La connexion de jeu porte l'identité vérifiée au moment où elle s'ouvre.
-  const who = await whoIs(req).catch(() => ({ status: 'unavailable' }));
-  if (who.status !== 'ok') { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+  // checkNode only reads the session: an upgrade has no response to carry cookies, so a session renewed here
+  // (expired access token) is not written back. That is fine: the page load just before went through the guard,
+  // which renews and stores it.
+  let viewer = null;
+  if (oidc) {
+    const check = await oidc.check(req).catch((e) => { console.error('[archipel] sign-in check failed:', e); return { status: 'unavailable' }; });
+    if (check.status !== 'ok') { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+    viewer = viewerOf(check.user);
+    if (!viewer) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
+  }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    ws.viewer = who.viewer;
+    ws.viewer = viewer;
     ws.on('message', (raw) => { try { onMessage(ws, raw); } catch (e) { console.warn('Message ignoré :', e.message); } });
     ws.on('close', () => {
       const p = players.get(ws);

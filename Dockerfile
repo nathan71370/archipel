@@ -4,12 +4,8 @@
 FROM node:24-bookworm-slim AS base
 WORKDIR /app
 
-# git : limperiam-auth-client s'installe depuis GitHub et se compile à l'installation.
-FROM base AS with-git
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
-
 # ---- deps (dev incluses, nécessaires au build) ----
-FROM with-git AS deps
+FROM base AS deps
 COPY package.json package-lock.json ./
 RUN npm ci
 
@@ -20,7 +16,7 @@ COPY . .
 RUN npm run build
 
 # ---- deps de prod uniquement ----
-FROM with-git AS prod-deps
+FROM base AS prod-deps
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
@@ -36,7 +32,7 @@ COPY --from=prod-deps --chown=app:app /app/node_modules ./node_modules
 COPY --from=builder --chown=app:app /app/dist ./dist
 # Le serveur exécute la même simulation que le navigateur : il lui faut src/.
 COPY --chown=app:app package.json ./
-COPY --chown=app:app server/index.js ./server/index.js
+COPY --chown=app:app server/index.js server/identity.js ./server/
 COPY --chown=app:app src ./src
 
 USER app
