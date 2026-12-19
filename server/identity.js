@@ -13,3 +13,11 @@ export function userIdOf(sub) {
 
 /** Key of a signed-in player's character in the save (unchanged from the cookie sign-in). */
 export const accountKey = (userId) => 'u:' + userId;
+
+/**
+ * What /api/me tells the browser. `accountHref` (the provider's account page, through /auth/account) is only
+ * there for a signed-in player: a local network game has no account, so no link.
+ */
+export function meOf(viewer, accountHref) {
+  return viewer ? { auth: true, pseudo: viewer.pseudo, admin: viewer.isAdmin, accountHref } : { auth: false };
+}

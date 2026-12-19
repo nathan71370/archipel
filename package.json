@@ -10,7 +10,7 @@
     "test": "node --test \"server/*.test.js\""
   },
   "dependencies": {
-    "oidc-app-auth": "https://github.com/nathan71370/oidc-app-auth/archive/refs/tags/v0.2.0.tar.gz",
+    "oidc-app-auth": "https://github.com/nathan71370/oidc-app-auth/archive/refs/tags/v0.4.0.tar.gz",
     "three": "^0.187.0",
     "ws": "^8.23.2"
   },

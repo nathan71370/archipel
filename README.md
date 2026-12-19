@@ -56,7 +56,7 @@ Le dépôt fournit un `Dockerfile` (un seul conteneur, port 3000) et un `compose
 | `APP_URL` | Adresse publique du jeu, par exemple `https://archipel.example.com` |
 | `OIDC_SCOPES` | Portées demandées (`openid profile email groups` dans `compose.yaml` ; `groups` porte le groupe `admin`) |
 
-La connexion passe par OpenID Connect avec [oidc-app-auth](https://github.com/nathan71370/oidc-app-auth) ; l'adresse de retour à déclarer chez le fournisseur est `<APP_URL>/auth/callback`. Le compte du fournisseur est le compte du jeu : le personnage est rangé sous l'identifiant numérique du compte (`sub`), le pseudo est son nom, et les membres du groupe `admin` sont administrateurs. Un compte dont le `sub` n'est pas un entier positif est refusé.
+La connexion passe par OpenID Connect avec [oidc-app-auth](https://github.com/nathan71370/oidc-app-auth) ; l'adresse de retour à déclarer chez le fournisseur est `<APP_URL>/auth/callback`. Le compte du fournisseur est le compte du jeu : le personnage est rangé sous l'identifiant numérique du compte (`sub`), le pseudo est son nom, et les membres du groupe `admin` sont administrateurs. Un compte dont le `sub` n'est pas un entier positif est refusé. À côté du pseudo, le lien « Mon compte » (`/auth/account`) mène à la page de compte du fournisseur.
 
 Elle est facultative : sans `OIDC_ISSUER`, chacun choisit son pseudo et tout le monde est administrateur, ce qui convient à une partie entre amis sur un réseau local.
 

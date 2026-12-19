@@ -87,6 +87,10 @@ fetch('/api/me').then((r) => r.json()).then((me) => {
   pseudo.value = me.pseudo;
   pseudo.readOnly = true;
   document.body.classList.add('sso');
+  if (me.accountHref) { // the pseudo belongs to the account: it is changed on the provider's account page
+    $('account').href = me.accountHref;
+    $('account').classList.remove('hidden');
+  }
 }).catch(() => {});
 $('multi').addEventListener('click', () => showMenu('multi'));
 

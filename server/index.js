@@ -14,7 +14,7 @@ import { B, ITEMS } from '../src/items.js';
 import { World, recordEdit } from '../src/world.js';
 import { MobSim } from '../src/mobsim.js';
 import { Fluids } from '../src/fluids.js';
-import { userIdOf, accountKey } from './identity.js';
+import { userIdOf, accountKey, meOf } from './identity.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEV = process.argv.includes('--dev');
@@ -32,7 +32,7 @@ const oidc = AUTH ? await (async () => {
   const { createOidcAuth, readConfig } = await import('oidc-app-auth');
   const { nodeAuth, checkNode } = await import('oidc-app-auth/node');
   const auth = createOidcAuth({ config: readConfig(), appName: 'Archipel' });
-  return { guard: nodeAuth(auth), check: (req) => checkNode(auth, req) };
+  return { guard: nodeAuth(auth), check: (req) => checkNode(auth, req), accountHref: auth.accountPath() };
 })() : null;
 // The player behind a provider account, or null when its `sub` is not the numeric user id the saves are keyed by.
 function viewerOf(user) {
@@ -395,7 +395,7 @@ server.on('request', async (req, res) => {
   }
   if (url.pathname === '/api/me') {
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify(viewer ? { auth: true, pseudo: viewer.pseudo, admin: viewer.isAdmin } : { auth: false }));
+    res.end(JSON.stringify(meOf(viewer, oidc?.accountHref)));
     return;
   }
   if (url.pathname.startsWith('/api/')) {
