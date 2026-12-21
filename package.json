@@ -12,9 +12,9 @@
   "dependencies": {
     "oidc-app-auth": "https://github.com/nathan71370/oidc-app-auth/archive/refs/tags/v0.4.0.tar.gz",
     "three": "^0.187.0",
-    "ws": "^8.23.2"
+    "ws": "^8.23.3"
   },
   "devDependencies": {
-    "vite": "^8.4.2"
+    "vite": "^8.4.4"
   }
 }
